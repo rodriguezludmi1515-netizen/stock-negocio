@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stock Negocio</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f5f6f8;color:#252525}
+header{background:white;padding:18px 20px;border-bottom:1px solid #eee}
+header h1{margin:0;font-size:24px}
+header p{color:#888;margin:6px 0 0}
+main{max-width:750px;margin:auto;padding:16px}
+button{border:0;border-radius:10px;padding:12px;cursor:pointer;font-size:14px}
+button:disabled{opacity:.55;cursor:wait}
+input{width:100%;padding:12px;border:1px solid #ddd;border-radius:9px;font-size:15px}
+label{display:block;margin:12px 0 6px;font-weight:bold;font-size:14px}
+.tarjeta,.producto,.formulario,.historial-item,.acceso{background:white;border-radius:14px;padding:16px;margin-bottom:12px}
+.acceso{max-width:430px;margin:35px auto}
+.acceso h2{margin-top:0}
+.acceso button,.guardar{background:#252525;color:white;width:100%;margin-top:12px}
+.secundario{background:#eee;width:100%;margin-top:8px}
+.mensaje{font-size:14px;color:#666;line-height:1.45}
+.error{color:#b42318}
+.ok{color:#18794e}
+.usuario-barra{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0}
+.usuario-barra button{background:#eee}
+.resumen{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.numero{font-size:28px;font-weight:bold;margin:8px 0}
+.menu{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0}
+.menu button{background:white;text-align:left;padding:16px}
+.formulario{margin-top:16px}
+.formulario button{margin-top:12px}
+.cancelar{background:#eee;width:100%}
+.producto{display:flex;gap:12px;align-items:center}
+.foto{width:70px;height:70px;object-fit:cover;border-radius:10px;background:#eee}
+.info{flex:1;min-width:0}
+.info strong{display:block;margin-bottom:7px}
+.info small{color:#777}
+.controles,.acciones{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
+.controles button{background:#eee;font-weight:bold}
+.controles .mas{background:#e1f3e7}
+.controles .menos{background:#fbe7e7}
+.acciones button{background:#f0f1f3;font-size:12px}
+.vacio{background:white;padding:24px;text-align:center;border-radius:12px;color:#888}
+#vistaPrevia{width:90px;height:90px;object-fit:cover;border-radius:10px;display:none;margin-top:10px}
+#app{display:none}
+@media(max-width:400px){main{padding:12px}.foto{width:58px;height:58px}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = "https://uwfeexbyydoedpsudghr.supabase.co";
+const SUPABASE_KEY = "sb_publishable_sDH_Eb4K6-9MdXOTcZa9wg_apPGaXUQ";
+const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+</script>
+</head>
+<body>
+<header>
+  <h1>📦 Stock Negocio</h1>
+  <p>Control de inventario</p>
+</header>
+
+<main>
+  <section id="pantallaAcceso" class="acceso">
+    <h2 id="tituloAcceso">Ingresar a Stock Negocio</h2>
+    <p class="mensaje">Escribí tu nombre de usuario y la contraseña compartida del negocio.</p>
+    <label for="nombreUsuario">Nombre de usuario</label>
+    <input id="nombreUsuario" type="text" autocomplete="username" maxlength="30" placeholder="Ej: Martina">
+    <label for="contrasena">Contraseña</label>
+    <input id="contrasena" type="password" autocomplete="current-password" placeholder="Contraseña">
+    <button id="botonIngresar" onclick="ingresar()">Ingresar</button>
+    <button id="botonCrear" class="secundario" onclick="crearUsuario()">Crear usuario nuevo</button>
+    <p id="mensajeAcceso" class="mensaje" aria-live="polite"></p>
+    <p class="mensaje">Cada persona debe usar siempre el mismo nombre. Como todos compartirán la contraseña, cualquiera podría entrar usando el nombre de otra persona.</p>
+  </section>
+
+  <section id="app">
+    <div class="usuario-barra">
+      <span>Sesión: <strong id="nombreSesion"></strong></span>
+      <button onclick="cerrarSesion()">Salir</button>
+    </div>
+
+    <div class="resumen">
+      <div class="tarjeta">📦 Productos<div class="numero" id="total">0</div><small>Registrados</small></div>
+      <div class="tarjeta">⚠️ Stock bajo<div class="numero" id="bajo">0</div><small>Por reponer</small></div>
+    </div>
+
+    <div class="menu">
+      <button onclick="mostrar('todos')">📦 Todos los productos</button>
+      <button onclick="mostrar('bajo')">⚠️ Stock bajo</button>
+      <button onclick="mostrar('sin')">❌ Sin stock</button>
+      <button onclick="abrirFormulario()">➕ Agregar producto</button>
+      <button onclick="mostrar('historial')">📋 Historial</button>
+    </div>
+
+    <div class="formulario" id="formulario" hidden>
+      <h2>Nuevo producto</h2>
+      <label for="nombre">Nombre del producto</label>
+      <input id="nombre" type="text" placeholder="Ej: Shampoo">
+      <label for="cantidad">Cantidad disponible</label>
+      <input id="cantidad" type="number" min="0" step="1" placeholder="Ej: 15">
+      <label for="fotoArchivo">Fotografía del producto</label>
+      <input id="fotoArchivo" type="file" accept="image/*">
+      <img id="vistaPrevia" alt="Vista previa de la foto">
+      <button class="guardar" id="botonGuardarProducto" onclick="guardarProducto()">Guardar producto</button>
+      <button class="cancelar" onclick="cerrarFormulario()">Cancelar</button>
+    </div>
+
+    <h2 id="titulo">Mis productos</h2>
+    <div id="lista"></div>
+  </section>
+</main>
+
+<script>
+let productos = [];
+let historial = [];
+let seccion = "todos";
+let archivoSeleccionado = null;
+let usuarioActual = null;
+let nombreActual = "";
+let canalTiempoReal = null;
+
+const $ = id => document.getElementById(id);
+
+function nombreNormalizado(nombre) {
+  return nombre.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9._-]/g, "");
+}
+function emailInterno(nombre) {
+  return nombreNormalizado(nombre) + "@stocknegocio.invalid";
+}
+function mostrarMensajeAcceso(texto, error=false) {
+  $("mensajeAcceso").textContent = texto;
+  $("mensajeAcceso").className = error ? "mensaje error" : "mensaje ok";
+}
+function bloquearAcceso(bloquear) {
+  $("botonIngresar").disabled = bloquear;
+  $("botonCrear").disabled = bloquear;
+}
+
+async function ingresar() {
+  const nombre = $("nombreUsuario").value.trim();
+  const clave = $("contrasena").value;
+  const normalizado = nombreNormalizado(nombre);
+  if (!normalizado || normalizado.length < 3) {
+    mostrarMensajeAcceso("El nombre debe tener al menos 3 caracteres y usar letras o números.", true); return;
+  }
+  if (!clave) { mostrarMensajeAcceso("Escribí la contraseña.", true); return; }
+  bloquearAcceso(true);
+  mostrarMensajeAcceso("Ingresando...");
+  const { data, error } = await supabaseClient.auth.signInWithPassword({ email: emailInterno(nombre), password: clave });
+  bloquearAcceso(false);
+  if (error) {
+    mostrarMensajeAcceso("No se pudo ingresar. Revisá el nombre y la contraseña. Si todavía no tenés usuario, elegí «Crear usuario nuevo».", true);
+    return;
+  }
+  await iniciarAplicacion(data.user, nombre);
+}
+
+async function crearUsuario() {
+  const nombre = $("nombreUsuario").value.trim();
+  const clave = $("contrasena").value;
+  const normalizado = nombreNormalizado(nombre);
+  if (!normalizado || normalizado.length < 3) {
+    mostrarMensajeAcceso("El nombre debe tener al menos 3 caracteres y usar letras o números.", true); return;
+  }
+  if (!clave || clave.length < 6) {
+    mostrarMensajeAcceso("La contraseña debe tener al menos 6 caracteres.", true); return;
+  }
+  bloquearAcceso(true);
+  mostrarMensajeAcceso("Creando usuario...");
+  const { data, error } = await supabaseClient.auth.signUp({
+    email: emailInterno(nombre),
+    password: clave,
+    options: { data: { username: nombre.trim() } }
+  });
+  bloquearAcceso(false);
+  if (error) {
+    mostrarMensajeAcceso(error.message.includes("already") ? "Ese nombre ya está registrado. Probá ingresar." : "No se pudo crear el usuario: " + error.message, true);
+    return;
+  }
+  if (!data.session) {
+    mostrarMensajeAcceso("El usuario se creó, pero Supabase todavía pide confirmación por correo. Hay que revisar la configuración de confirmación de Email.", true);
+    return;
+  }
+  await iniciarAplicacion(data.user, nombre);
+}
+
+async function cerrarSesion() {
+  if (canalTiempoReal) { await supabaseClient.removeChannel(canalTiempoReal); canalTiempoReal = null; }
+  await supabaseClient.auth.signOut();
+  usuarioActual = null; nombreActual = ""; productos = []; historial = [];
+  $("app").style.display = "none";
+  $("pantallaAcceso").style.display = "block";
+  $("contrasena").value = "";
+  mostrarMensajeAcceso("Sesión cerrada.");
+}
+
+async function iniciarAplicacion(user, nombreDigitado) {
+  usuarioActual = user;
+  nombreActual = user.user_metadata?.username || nombreDigitado.trim();
+  $("nombreSesion").textContent = nombreActual;
+  $("pantallaAcceso").style.display = "none";
+  $("app").style.display = "block";
+  await cargarDatos();
+  await importarDatosLocalesSiHaceFalta();
+  await cargarDatos();
+  activarTiempoReal();
+}
+
+async function cargarDatos() {
+  const [p, h] = await Promise.all([
+    supabaseClient.from("products").select("*").order("created_at", { ascending: false }),
+    supabaseClient.from("movements").select("*").order("created_at", { ascending: false }).limit(300)
+  ]);
+  if (p.error) { alert("No se pudieron cargar los productos: " + p.error.message); return; }
+  if (h.error) { alert("No se pudo cargar el historial: " + h.error.message); return; }
+  productos = p.data || [];
+  historial = h.data || [];
+  actualizar();
+}
+
+async function registrarMovimiento(datos) {
+  const { error } = await supabaseClient.from("movements").insert({
+    ...datos,
+    user_id: usuarioActual.id,
+    user_name: nombreActual
+  });
+  if (error) {
+    alert("El cambio se guardó, pero no se pudo registrar en el historial: " + error.message);
+  }
+}
+
+async function subirFoto(archivo) {
+  if (!archivo) return null;
+  if (!archivo.type.startsWith("image/")) throw new Error("Elegí un archivo de imagen.");
+  if (archivo.size > 5 * 1024 * 1024) throw new Error("La foto debe pesar menos de 5 MB.");
+  const extension = (archivo.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+  const idArchivo = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (Date.now() + "-" + Math.random().toString(16).slice(2));
+  const ruta = usuarioActual.id + "/" + idArchivo + "." + extension;
+  const { error } = await supabaseClient.storage.from("product-photos").upload(ruta, archivo, { upsert: false, contentType: archivo.type });
+  if (error) throw error;
+  const { data } = supabaseClient.storage.from("product-photos").getPublicUrl(ruta);
+  return data.publicUrl;
+}
+
+$("fotoArchivo").addEventListener("change", function() {
+  const archivo = this.files[0];
+  archivoSeleccionado = archivo || null;
+  if (!archivo) { $("vistaPrevia").style.display = "none"; return; }
+  if (!archivo.type.startsWith("image/")) {
+    alert("Elegí un archivo de imagen."); this.value = ""; archivoSeleccionado = null; return;
+  }
+  $("vistaPrevia").src = URL.createObjectURL(archivo);
+  $("vistaPrevia").style.display = "block";
+});
+
+function actualizar() {
+  $("total").textContent = productos.length;
+  $("bajo").textContent = productos.filter(p => p.stock > 0 && p.stock <= 3).length;
+  mostrar(seccion);
+}
+function abrirFormulario() {
+  $("formulario").hidden = false;
+  $("nombre").value = ""; $("cantidad").value = ""; $("fotoArchivo").value = "";
+  $("vistaPrevia").style.display = "none"; archivoSeleccionado = null;
+  $("formulario").scrollIntoView({ behavior: "smooth" });
+}
+function cerrarFormulario() { $("formulario").hidden = true; }
+
+async function guardarProducto() {
+  const nombre = $("nombre").value.trim();
+  const cantidad = $("cantidad").value;
+  if (!nombre) { alert("Escribí el nombre del producto."); return; }
+  if (cantidad === "" || !Number.isInteger(Number(cantidad)) || Number(cantidad) < 0) {
+    alert("Ingresá una cantidad válida."); return;
+  }
+  const boton = $("botonGuardarProducto"); boton.disabled = true;
+  try {
+    let fotoUrl = null;
+    if (archivoSeleccionado) fotoUrl = await subirFoto(archivoSeleccionado);
+    const { data, error } = await supabaseClient.from("products").insert({
+      name: nombre, stock: Number(cantidad), photo_url: fotoUrl, created_by: usuarioActual.id
+    }).select().single();
+    if (error) throw error;
+    await registrarMovimiento({
+      product_id: data.id, product_name: nombre, action: "alta",
+      quantity: Number(cantidad), previous_stock: 0, new_stock: Number(cantidad)
+    });
+    cerrarFormulario(); await cargarDatos();
+    alert("¡Producto agregado correctamente!");
+  } catch (e) { alert("No se pudo guardar el producto: " + e.message); }
+  finally { boton.disabled = false; }
+}
+
+async function cambiarStock(id, cambio) {
+  const p = productos.find(x => x.id === id); if (!p) return;
+  if (p.stock + cambio < 0) { alert("No hay suficiente stock."); return; }
+  const anterior = p.stock, nuevo = anterior + cambio;
+  const { error } = await supabaseClient.from("products").update({ stock: nuevo, updated_at: new Date().toISOString() }).eq("id", id);
+  if (error) { alert("No se pudo modificar el stock: " + error.message); return; }
+  await registrarMovimiento({
+    product_id: id, product_name: p.name, action: cambio > 0 ? "entrada" : "salida",
+    quantity: Math.abs(cambio), previous_stock: anterior, new_stock: nuevo
+  });
+  await cargarDatos();
+}
+
+async function editar(id) {
+  const p = productos.find(x => x.id === id); if (!p) return;
+  const nuevoNombre = prompt("Nuevo nombre:", p.name);
+  if (!nuevoNombre || !nuevoNombre.trim() || nuevoNombre.trim() === p.name) return;
+  const { error } = await supabaseClient.from("products").update({ name: nuevoNombre.trim(), updated_at: new Date().toISOString() }).eq("id", id);
+  if (error) { alert("No se pudo editar: " + error.message); return; }
+  await registrarMovimiento({
+    product_id: id, product_name: nuevoNombre.trim(), action: "edicion",
+    quantity: null, previous_stock: p.stock, new_stock: p.stock
+  });
+  await cargarDatos();
+}
+
+async function cambiarFoto(id) {
+  const p = productos.find(x => x.id === id); if (!p) return;
+  const selector = document.createElement("input"); selector.type = "file"; selector.accept = "image/*";
+  selector.onchange = async () => {
+    const archivo = selector.files[0]; if (!archivo) return;
+    try {
+      const url = await subirFoto(archivo);
+      const { error } = await supabaseClient.from("products").update({ photo_url: url, updated_at: new Date().toISOString() }).eq("id", id);
+      if (error) throw error;
+      await registrarMovimiento({ product_id: id, product_name: p.name, action: "cambio de foto", previous_stock: p.stock, new_stock: p.stock });
+      await cargarDatos();
+    } catch (e) { alert("No se pudo cambiar la foto: " + e.message); }
+  };
+  selector.click();
+}
+
+async function eliminar(id) {
+  const p = productos.find(x => x.id === id); if (!p) return;
+  if (!confirm("¿Eliminar " + p.name + "?")) return;
+  const { error } = await supabaseClient.from("products").delete().eq("id", id);
+  if (error) { alert("No se pudo eliminar: " + error.message); return; }
+  await registrarMovimiento({ product_id: id, product_name: p.name, action: "eliminacion", previous_stock: p.stock, new_stock: null });
+  await cargarDatos();
+}
+
+function mostrar(tipo) {
+  seccion = tipo;
+  $("titulo").textContent = ({ todos:"Mis productos", bajo:"Stock bajo", sin:"Sin stock", historial:"Historial de movimientos" })[tipo];
+  $("lista").innerHTML = "";
+  if (tipo === "historial") {
+    if (!historial.length) { $("lista").innerHTML = '<div class="vacio">Todavía no hay movimientos.</div>'; return; }
+    historial.forEach(h => {
+      const item = document.createElement("div"); item.className = "historial-item";
+      const t = document.createElement("strong");
+      const accion = ({alta:"Agregó",entrada:"Sumó",salida:"Retiró",edicion:"Editó", "cambio de foto":"Cambió la foto de",eliminacion:"Eliminó",importacion:"Importó"})[h.action] || h.action;
+      let detalle = accion + " " + h.product_name;
+      if (h.action === "alta") detalle += ": " + h.new_stock + " unidades";
+      if (h.action === "entrada" || h.action === "salida") detalle += ": " + h.quantity + " unidad(es)";
+      t.textContent = (h.user_name || "Usuario") + " — " + detalle;
+      const f = document.createElement("p");
+      f.textContent = h.created_at ? new Date(h.created_at).toLocaleString("es-AR") : "";
+      item.append(t, f); $("lista").append(item);
+    });
+    return;
+  }
+  const filtrados = productos.filter(p => {
+    if (tipo === "sin") return p.stock === 0;
+    if (tipo === "bajo") return p.stock > 0 && p.stock <= 3;
+    return true;
+  });
+  if (!filtrados.length) { $("lista").innerHTML = '<div class="vacio">No hay productos en esta sección.</div>'; return; }
+  filtrados.forEach(p => {
+    const tarjeta = document.createElement("div"); tarjeta.className = "producto";
+    const foto = document.createElement("img"); foto.className = "foto"; foto.alt = p.name;
+    foto.src = p.photo_url || "https://placehold.co/100x100?text=Foto";
+    const info = document.createElement("div"); info.className = "info";
+    const nombre = document.createElement("strong"); nombre.textContent = p.name;
+    const stock = document.createElement("small"); stock.textContent = p.stock + " unidades";
+    const controles = document.createElement("div"); controles.className = "controles";
+    const menos = document.createElement("button"); menos.className = "menos"; menos.textContent = "−"; menos.onclick = () => cambiarStock(p.id, -1);
+    const mas = document.createElement("button"); mas.className = "mas"; mas.textContent = "+"; mas.onclick = () => cambiarStock(p.id, 1);
+    controles.append(menos, mas);
+    const acciones = document.createElement("div"); acciones.className = "acciones";
+    [["Editar", () => editar(p.id)], ["Foto", () => cambiarFoto(p.id)], ["Borrar", () => eliminar(p.id)]].forEach(([texto, accion]) => {
+      const b = document.createElement("button"); b.textContent = texto; b.onclick = accion; acciones.append(b);
+    });
+    info.append(nombre, stock, controles, acciones); tarjeta.append(foto, info); $("lista").append(tarjeta);
+  });
+}
+
+async function importarDatosLocalesSiHaceFalta() {
+  const marca = "stock-negocio-migrado-" + usuarioActual.id;
+  if (localStorage.getItem(marca)) return;
+  const locales = JSON.parse(localStorage.getItem("productos") || "[]");
+  const { data: existentes, error } = await supabaseClient.from("products").select("id").limit(1);
+  if (error || (existentes && existentes.length) || !locales.length) {
+    localStorage.setItem(marca, "1"); return;
+  }
+  for (const viejo of locales) {
+    try {
+      let fotoUrl = null;
+      if (viejo.foto && viejo.foto.startsWith("data:image/")) {
+        const respuesta = await fetch(viejo.foto);
+        const blob = await respuesta.blob();
+        const archivo = new File([blob], "foto.jpg", { type: blob.type || "image/jpeg" });
+        fotoUrl = await subirFoto(archivo);
+      } else if (viejo.foto && viejo.foto.startsWith("http")) {
+        fotoUrl = viejo.foto;
+      }
+      const { data, error: err } = await supabaseClient.from("products").insert({
+        name: viejo.nombre, stock: Number(viejo.stock) || 0, photo_url: fotoUrl, created_by: usuarioActual.id
+      }).select().single();
+      if (err) throw err;
+      await registrarMovimiento({
+        product_id: data.id, product_name: data.name, action: "importacion",
+        quantity: data.stock, previous_stock: 0, new_stock: data.stock
+      });
+    } catch (e) {
+      console.error("No se pudo importar un producto local:", viejo.nombre, e);
+    }
+  }
+  localStorage.setItem(marca, "1");
+}
+
+function activarTiempoReal() {
+  if (canalTiempoReal) supabaseClient.removeChannel(canalTiempoReal);
+  canalTiempoReal = supabaseClient.channel("stock-negocio-compartido")
+    .on("postgres_changes", { event: "*", schema: "public", table: "products" }, () => cargarDatos())
+    .on("postgres_changes", { event: "*", schema: "public", table: "movements" }, () => cargarDatos())
+    .subscribe();
+}
+
+(async function comprobarSesion() {
+  const { data } = await supabaseClient.auth.getSession();
+  if (data.session) {
+    const user = data.session.user;
+    await iniciarAplicacion(user, user.user_metadata?.username || user.email.split("@")[0]);
+  }
+})();
+</script>
+</body>
+</html>
